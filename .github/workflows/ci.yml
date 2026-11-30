@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# a newer push to the same branch cancels the older run
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Server (syntax + unit + integration tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # tests start a real MongoDB (in memory); cache its binary so it is downloaded once
+      - name: Cache MongoDB binary
+        uses: actions/cache@v4
+        with:
+          path: server/node_modules/.cache/mongodb-memory-server
+          key: mongodb-memory-server-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}
+          restore-keys: mongodb-memory-server-${{ runner.os }}-
+
+      - name: Syntax check
+        run: npm run check
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Integration tests (auth, chat, groups, calls, admin, push, auto-delete)
+        run: npm test
+
+  client:
+    name: Client (unit tests + production build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+        env:
+          VITE_API_URL: https://api.example.com/api
+          VITE_SOCKET_URL: https://api.example.com
+
+  hygiene:
+    name: Repository hygiene (no committed secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fail on committed secrets
+        shell: bash
+        run: |
+          bad=0
+          # 1. real .env files must never be tracked (only *.example)
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vE '\.example$'; then
+            echo "::error::an .env file is committed"; bad=1
+          fi
+          # 2. database URIs that embed a username:password (placeholders like <user>:<pass> are ignored)
+          if git grep -nIE 'mongodb(\+srv)?://[^:/<[:space:]]+:[^@<[:space:]]+@' -- . ':!.github/workflows/ci.yml'; then
+            echo "::error::a database connection string with credentials is committed"; bad=1
+          fi
+          # 3. private keys
+          if git grep -nIE -- '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----' -- . ':!.github/workflows/ci.yml'; then
+            echo "::error::a private key is committed"; bad=1
+          fi
+          # 4. uploaded user files
+          if git ls-files | grep -E '^server/uploads/.+' | grep -v '\.gitkeep$'; then
+            echo "::error::uploaded files are committed"; bad=1
+          fi
+          exit $bad
+
+  audit:
+    name: Dependency audit (informational)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: npm audit (production dependencies)
+        run: |
+          (cd server && npm ci --omit=dev --ignore-scripts && npm audit --omit=dev --audit-level=high) || echo "::warning::server has high-severity advisories"
+          (cd client && npm ci --omit=dev --ignore-scripts && npm audit --omit=dev --audit-level=high) || echo "::warning::client has high-severity advisories"

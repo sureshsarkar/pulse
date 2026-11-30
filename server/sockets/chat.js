@@ -65,11 +65,12 @@ module.exports = function registerChat(io, socket) {
     const ids = messageIds.filter(isId).slice(0, 100);
     if (!ids.length) return;
     try {
-      await Message.updateMany({ _id: { $in: ids }, receiver: me, status: 'sent' }, { $set: { status: 'delivered', deliveredAt: new Date() } });
-      const rows = await Message.find({ _id: { $in: ids }, receiver: me }).select('_id sender status').lean();
+      // only messages that are still "sent" change state, so a repeated confirmation notifies nobody
+      const pending = await Message.find({ _id: { $in: ids }, receiver: me, status: 'sent' }).select('_id sender').lean();
+      if (!pending.length) return;
+      await Message.updateMany({ _id: { $in: pending.map((row) => row._id) }, status: 'sent' }, { $set: { status: 'delivered', deliveredAt: new Date() } });
       const bySender = new Map();
-      for (const row of rows) {
-        if (row.status !== 'delivered') continue;
+      for (const row of pending) {
         const key = String(row.sender);
         bySender.set(key, [...(bySender.get(key) || []), String(row._id)]);
       }

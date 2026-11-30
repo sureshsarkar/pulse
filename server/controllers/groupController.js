@@ -375,7 +375,6 @@ exports.downloadFile = asyncHandler(async (req, res, next) => {
   if (!/^[a-f0-9]{48}$/i.test(fileId)) throw new ApiError(404, 'File not found');
   const message = await GroupMessage.findOne({ group: group._id, 'attachment.fileId': fileId, deletedForEveryone: false, createdAt: { $gte: cutoff() } }).select('attachment').lean();
   if (!message?.attachment) throw new ApiError(404, 'File not found');
-  const filePath = path.join(groupMediaDir, fileId);
   const inline = ['image', 'video', 'audio'].includes(message.attachment.type);
   const safeName = message.attachment.name.replace(/["\\\r\n]/g, '_');
   const asciiName = safeName.replace(/[^\x20-\x7e]/g, '_');
@@ -388,7 +387,8 @@ exports.downloadFile = asyncHandler(async (req, res, next) => {
     'Cache-Control': 'private, no-store',
     'X-Content-Type-Options': 'nosniff',
   });
-  res.sendFile(filePath, (error) => { if (error && !res.headersSent) next(error); });
+  // `root` matters: Express refuses absolute paths that contain a dot-directory (our folder is ".group-media"), which made every download 404.
+  res.sendFile(fileId, { root: groupMediaDir }, (error) => { if (error && !res.headersSent) next(error); });
 });
 
 exports.getMessage = asyncHandler(async (req, res) => {

@@ -74,6 +74,29 @@ Pulse is built phone-first. On a phone it behaves like a native app: bottom tab 
 * Always on: browser DSP via constraints (`echoCancellation`, `noiseSuppression`, `autoGainControl`, mono, `voiceIsolation` where supported).
 * Optional (Settings → *AI noise cancellation*): **RNNoise** (neural suppressor compiled to WASM, from `@sapphi-red/web-noise-suppressor`) in an `AudioWorklet`: `mic → RNNoise → MediaStreamDestination → RTCPeerConnection`. Runs locally at 48 kHz; if it can't load it falls back to browser processing automatically. A built-in mic test (Settings) shows the live level.
 
+## 2a. Tests & CI
+```powershell
+cd server;  npm install;  npm test            # ~300 integration checks, real server + in-memory MongoDB (needs Node 22+)
+cd server;  npm run test:unit                  # fast unit tests (ICE/TURN provider)
+cd server;  npm run check                      # every server file parses
+cd client;  npm install;  npm test             # call network-quality policy (adaptive bitrate, relay data-saver)
+```
+Nothing touches your real database: each test file starts its own throw-away MongoDB (`mongodb-memory-server`, first run downloads a `mongod` binary) and its own server on a private port.
+
+| File (`server/tests/`) | Covers |
+|---|---|
+| `00-smoke-e2e` | register, login, reset password, chat delivery/seen, 1:1 calls, link-preview SSRF guard |
+| `01-core-api` | validation, NoSQL injection, CORS, uploads, chat rules, rate limits, call-signaling edge cases |
+| `02-auth-and-resilience` | login by username/email/phone, replies, socket keep-alive, queued signaling, call grace period |
+| `03-clear-chat` | clear chat (for me only), realtime sync, previews |
+| `04-auto-delete` | 24 h TTL: hidden at once, physically deleted by MongoDB, lifetime changeable |
+| `05-groups` | create rules, roles, invites/approvals, realtime, reactions/edit/delete, uploads/downloads, reports, leaving |
+| `06-admin` | role-based access, suspension, config, announcements, audit log, public endpoints |
+| `07-push` | push configured/unconfigured, subscription ownership, delivery receipts |
+| `08-group-calls` | group-call signaling, isolation, capacity (8), 1:1 vs group exclusivity |
+
+**GitHub Actions** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request: server syntax + unit + integration tests, client tests + production build, a "no committed secrets" scan (`.env`, DB URIs with passwords, private keys, uploads) and an informational `npm audit`. Add new tests as `server/tests/NN-name.test.js` using `helpers.js`.
+
 ## 2b. Auto-delete (privacy)
 All chat data is deleted from MongoDB automatically **24 hours after it is created** (change with `MESSAGE_TTL_HOURS`, `0` = keep forever):
 * **messages** — 24 h after each message was sent; **chats** (conversation records) and **notification previews** — 24 h after the last activity.
