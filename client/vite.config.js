@@ -2,10 +2,12 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+const API = `http://localhost:${process.env.API_PORT || 5000}`;
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    port: 5173,
+    port: Number(process.env.DEV_PORT) || 5173,
     host: true,
     // allow access through a tunnel hostname (dev only) e.g. https://xxxx.trycloudflare.com
     allowedHosts: true,
@@ -13,9 +15,9 @@ export default defineConfig({
     // Used when VITE_USE_PROXY=true (see .env.example). The Origin header is normalised so the
     // backend's CORS / Socket.IO allow-list keeps working for any tunnel hostname.
     proxy: {
-      '/api': { target: 'http://localhost:5000', changeOrigin: true, headers: { origin: 'http://localhost:5173' } },
-      '/uploads': { target: 'http://localhost:5000', changeOrigin: true },
-      '/socket.io': { target: 'http://localhost:5000', changeOrigin: true, ws: true, headers: { origin: 'http://localhost:5173' } },
+      '/api': { target: API, changeOrigin: true, headers: { origin: 'http://localhost:5173' } },
+      '/uploads': { target: API, changeOrigin: true },
+      '/socket.io': { target: API, changeOrigin: true, ws: true, headers: { origin: 'http://localhost:5173' } },
     },
   },
 });

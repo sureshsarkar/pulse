@@ -283,13 +283,50 @@ function ActiveCall() {
     : {
         width: pipW, height: pipH, borderRadius: 16,
         left: corner[1] === 'l' ? 12 : `calc(100% - ${pipW + 12}px)`,
-        top: corner[0] === 't' ? 'calc(env(safe-area-inset-top) + 8rem)' : `calc(100% - ${pipH + 160}px)`,
+        top: corner[0] === 't' ? 'calc(env(safe-area-inset-top) + 8rem)' : `calc(100% - ${pipH + (controlsShown ? 160 : 24)}px)`,
       };
   const slotClass = (role) =>
     `absolute overflow-hidden bg-black ${role === 'pip' ? 'z-20 cursor-pointer touch-none select-none border border-white/25 shadow-2xl' : 'z-0'} ${role === 'pip' && drag ? '' : 'transition-[left,top,width,height,border-radius] duration-300 ease-out'}`;
   const remoteRole = swapped ? 'pip' : 'main';
   const localRole = swapped ? 'main' : 'pip';
   const pipHandlers = (role) => (role === 'pip' ? { onPointerDown: onPipDown, onPointerMove: onPipMove, onPointerUp: onPipUp, onPointerCancel: onPipUp } : {});
+
+  // ---- Messenger-style immersive controls (video calls): fade out after a few idle seconds, tap/click/move/key brings them back
+  const AUTO_HIDE_MS = 4000;
+  const anyPanel = panel || filterPanel || faceEffectsPanel;
+  // never hide while ringing/connecting/reconnecting (the user needs the buttons) or while a settings panel is open
+  const canAutoHide = isVideo && s.status === 'connected' && !anyPanel;
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const controlsShown = controlsVisible || !canAutoHide;
+  const hideTimer = useRef(null);
+  const holdControls = useRef(false); // pointer is over the dock, or a keyboard user has focus in it
+  const canAutoHideRef = useRef(canAutoHide);
+  canAutoHideRef.current = canAutoHide;
+  const lastMove = useRef(0);
+  const wakeControls = () => {
+    setControlsVisible(true);
+    clearTimeout(hideTimer.current);
+    if (canAutoHideRef.current && !holdControls.current) hideTimer.current = setTimeout(() => setControlsVisible(false), AUTO_HIDE_MS);
+  };
+  // when the call connects (or a panel closes) show the controls first, then start the idle countdown
+  useEffect(() => { wakeControls(); return () => clearTimeout(hideTimer.current); }, [canAutoHide]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    document.addEventListener('keydown', wakeControls);
+    return () => document.removeEventListener('keydown', wakeControls);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const onRootMove = (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const now = Date.now();
+    if (now - lastMove.current > 250) { lastMove.current = now; wakeControls(); }
+  };
+  const dockHold = {
+    onPointerEnter: () => { holdControls.current = true; clearTimeout(hideTimer.current); },
+    onPointerLeave: () => { holdControls.current = false; wakeControls(); },
+    onFocus: (e) => { if (e.target.matches?.(':focus-visible')) { holdControls.current = true; clearTimeout(hideTimer.current); } },
+    onBlur: () => { holdControls.current = false; wakeControls(); },
+  };
+  const fadeClass = (from) =>
+    `transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${controlsShown ? 'opacity-100 translate-y-0' : `pointer-events-none opacity-0 ${from === 'top' ? '-translate-y-3' : 'translate-y-6'}`}`;
 
   const statusText = {
     outgoing: 'Calling…',
@@ -319,7 +356,7 @@ function ActiveCall() {
   };
 
   return (
-    <div ref={rootRef} className="fixed inset-0 z-50 flex flex-col bg-[#0a0f12] text-white">
+    <div ref={rootRef} onPointerDownCapture={wakeControls} onPointerMove={onRootMove} className="fixed inset-0 z-50 flex flex-col bg-[#0a0f12] text-white">
       {isVideo ? (
         <>
           {/* both video slots are always mounted: remote audio keeps playing even if a camera is off */}
@@ -368,7 +405,7 @@ function ActiveCall() {
         </>
       )}
 
-      <div className="relative z-10 flex items-center justify-between bg-gradient-to-b from-black/60 to-transparent p-3 sm:p-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+      <div className={`relative z-10 flex items-center justify-between bg-gradient-to-b from-black/60 to-transparent p-3 sm:p-4 ${fadeClass('top')}`} aria-hidden={!controlsShown} inert={!controlsShown} style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-center gap-3">
           <Avatar user={s.peer} size={36} />
           <div>
@@ -400,7 +437,7 @@ function ActiveCall() {
 
       <div className="flex-1" />
 
-      <div className="relative z-30 mx-3 flex flex-wrap items-center justify-center gap-2.5 rounded-[2rem] bg-black/45 px-3 py-4 backdrop-blur-md sm:gap-5 md:mx-auto md:mb-6 md:max-w-xl" style={{ marginBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+      <div {...dockHold} className={`relative z-30 mx-3 flex flex-wrap items-center justify-center gap-2.5 rounded-[2rem] bg-black/45 px-3 py-4 backdrop-blur-md sm:gap-5 md:mx-auto md:mb-6 md:max-w-xl ${fadeClass('bottom')}`} aria-hidden={!controlsShown} inert={!controlsShown} style={{ marginBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
         <CtrlBtn onClick={() => { vibrate(8); callManager.toggleMute(); }} active={s.muted} label={s.muted ? 'Unmute' : 'Mute'}>{s.muted ? <MicOff size={22} /> : <Mic size={22} />}</CtrlBtn>
         {isVideo && <CtrlBtn onClick={() => callManager.toggleCamera()} active={s.cameraOff} disabled={s.noCamera} label={s.cameraOff ? 'Camera on' : 'Camera off'}>{s.cameraOff || s.noCamera ? <VideoOff size={22} /> : <Video size={22} />}</CtrlBtn>}
         {canFlip && <CtrlBtn onClick={flipCamera} label="Flip"><SwitchCamera size={22} /></CtrlBtn>}
