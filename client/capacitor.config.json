@@ -1,0 +1,25 @@
+{
+  "appId": "com.pulse.chat",
+  "appName": "Pulse",
+  "webDir": "dist",
+  "server": {
+    "url": "https://pulse-delta-blue.vercel.app",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0b141a"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#0b141a",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#0b141a"
+    }
+  }
+}
