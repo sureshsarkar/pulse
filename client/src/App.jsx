@@ -23,6 +23,7 @@ import { callManager } from './webrtc/CallManager';
 import { useSettingsStore } from './context/settingsStore';
 import { useAppConfigStore } from './context/appConfigStore';
 import { enablePush } from './utils/push';
+import { isNativeApp, registerNativePush } from './utils/nativePush';
 
 export default function App() {
   const token = useAuthStore((s) => s.token);
@@ -37,6 +38,11 @@ export default function App() {
   useEffect(() => {
     if (token && desktopNotifications && pushEnabled && 'serviceWorker' in navigator && 'Notification' in window && Notification.permission === 'granted') void enablePush().catch(() => {});
   }, [token, desktopNotifications, pushEnabled]);
+
+  // Android app: Firebase push (the WebView has no web push)
+  useEffect(() => {
+    if (token && isNativeApp()) void registerNativePush().catch(() => {});
+  }, [token]);
 
   useEffect(() => {
     const url = new URL(window.location.href);

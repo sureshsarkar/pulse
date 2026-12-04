@@ -1,4 +1,5 @@
 const PushSubscription = require('../models/PushSubscription');
+const FcmToken = require('../models/FcmToken');
 const { ready } = require('../services/push');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
@@ -23,9 +24,12 @@ exports.subscribe = asyncHandler(async (req, res) => {
 
 // The push endpoint URL acts as a per-device bearer credential for the service worker ack.
 exports.deliveryAck = asyncHandler(async (req, res) => {
-  const { endpoint, messageId, groupId } = req.body || {};
-  if (!endpoint || !messageId) throw new ApiError(400, 'Invalid delivery receipt');
-  const subscription = await PushSubscription.findOne({ endpoint }).select('user');
+  const { endpoint, token, messageId, groupId } = req.body || {};
+  if ((!endpoint && !token) || !messageId) throw new ApiError(400, 'Invalid delivery receipt');
+  // web push devices identify themselves by their push endpoint, the Android app by its FCM token
+  const subscription = endpoint
+    ? await PushSubscription.findOne({ endpoint }).select('user')
+    : await FcmToken.findOne({ token: String(token) }).select('user');
   if (!subscription) return res.status(204).end();
   if (groupId) {
     const group = await Group.findOne({ _id: groupId, 'members.user': subscription.user }).select('_id');
@@ -47,7 +51,24 @@ exports.deliveryAck = asyncHandler(async (req, res) => {
   res.json({ delivered: Boolean(message) });
 });
 
-exports.unsubscribe = asyncHandler(async (req, res) => {
+// Native Android app: store / remove this install's Firebase token.
+exports.registerFcm = asyncHandler(async (req, res) => {
+  const token = String(req.body?.token || '');
+  if (token.length < 20 || token.length > 4096) throw new ApiError(400, 'Invalid device token');
+  await FcmToken.findOneAndUpdate(
+    { token },
+    { user: req.user._id, token, platform: 'android', ackUrl: `${req.protocol}://${req.get('host')}/api/push/delivery-ack` },
+    { upsert: true, returnDocument: 'after', runValidators: true }
+  );
+  res.json({ enabled: true });
+});
+
+exports.unregisterFcm = asyncHandler(async (req, res) => {
+  if (req.body?.token) await FcmToken.deleteOne({ user: req.user._id, token: String(req.body.token) });
+  res.json({ enabled: false });
+});
+
+exports.unsubscribe =asyncHandler(async (req, res) => {
   if (req.body?.endpoint) await PushSubscription.deleteOne({ user: req.user._id, endpoint: req.body.endpoint });
   res.json({ enabled: false });
 });

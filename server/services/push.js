@@ -1,6 +1,7 @@
 const webpush = require('web-push');
 const PushSubscription = require('../models/PushSubscription');
 const config = require('../config/env');
+const { sendFcm } = require('./fcm');
 const { getRuntimeConfig } = require('./runtimeConfig');
 
 let configured = false;
@@ -15,6 +16,7 @@ function ready() {
 
 async function sendPush(userId, payload) {
   if (getRuntimeConfig().features.pushNotifications === false) return;
+  void sendFcm(userId, payload).catch((err) => console.error('[fcm]', err.message));
   if (!ready()) return;
   const rows = await PushSubscription.find({ user: userId }).lean();
   await Promise.all(rows.map(async (row) => {

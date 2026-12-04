@@ -82,5 +82,33 @@ runSuite('Push', async (t) => {
   t.check('a device of a non-member cannot confirm group delivery', r.status === 204, r.status);
   const stored = await db.collection('groupmessages').findOne({ text: 'group hello' });
   t.check('delivery is recorded per member (sender excluded)', (stored.deliveredBy || []).map(String).includes(R.user._id) && !(stored.deliveredBy || []).map(String).includes(S.user._id));
+  // ---------- native Android app: Firebase device tokens (stored independently of web push)
+  const fcm = (n) => 'fcm-token-' + String(n).repeat(30);
+  r = await j('/api/push/fcm-token', { method: 'POST', body: { token: fcm('a') } });
+  t.check('registering an FCM token requires login', r.status === 401, r.status);
+  r = await j('/api/push/fcm-token', { method: 'POST', token: R.token, body: { token: 'short' } });
+  t.check('a malformed FCM token is rejected', r.status === 400, r.status);
+  r = await j('/api/push/fcm-token', { method: 'POST', token: R.token, body: { token: fcm('a') } });
+  t.check('a valid FCM token is stored', r.status === 200 && r.data.enabled === true, r.status);
+  await j('/api/push/fcm-token', { method: 'POST', token: R.token, body: { token: fcm('a') } });
+  t.check('registering the same app install twice does not duplicate', (await db.collection('fcmtokens').countDocuments({ token: fcm('a') })) === 1);
+  r = await j('/api/push/fcm-token', { method: 'POST', token: X.token, body: { token: fcm('a') } });
+  t.check('a token re-registered by another login moves to that user (shared phone)', String((await db.collection('fcmtokens').findOne({ token: fcm('a') })).user) === X.user._id);
+  await j('/api/push/fcm-token', { method: 'POST', token: R.token, body: { token: fcm('a') } });
+
+  const sent2 = await ack(sS, 'send_message', { to: R.user._id, text: 'fcm message' });
+  r = await j('/api/push/delivery-ack', { method: 'POST', body: { token: fcm('zzz'), messageId: sent2.message._id } });
+  t.check('a receipt from an unknown app install is ignored (204)', r.status === 204, r.status);
+  await j('/api/push/fcm-token', { method: 'POST', token: X.token, body: { token: fcm('x') } });
+  r = await j('/api/push/delivery-ack', { method: 'POST', body: { token: fcm('x'), messageId: sent2.message._id } });
+  t.check("another user's app install cannot confirm delivery of my message", r.data.delivered === false, JSON.stringify(r.data));
+  const evt2 = once(sS, 'messages_delivered', 4000);
+  r = await j('/api/push/delivery-ack', { method: 'POST', body: { token: fcm('a'), messageId: sent2.message._id } });
+  t.check("the recipient's Android app confirms delivery", r.data.delivered === true, JSON.stringify(r.data));
+  t.check('...and the sender gets the double tick in realtime', (await evt2)?.messageIds?.includes(sent2.message._id) === true);
+  r = await j('/api/push/fcm-token', { method: 'DELETE', token: X.token, body: { token: fcm('a') } });
+  t.check("another user cannot remove my device's token", (await db.collection('fcmtokens').countDocuments({ token: fcm('a') })) === 1);
+  await j('/api/push/fcm-token', { method: 'DELETE', token: R.token, body: { token: fcm('a') } });
+  t.check('the owner can unregister the device (logout)', (await db.collection('fcmtokens').countDocuments({ token: fcm('a') })) === 0);
   await sleep(200);
 });

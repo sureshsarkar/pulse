@@ -74,6 +74,8 @@ export const pushApi = {
   publicKey: () => api.get('/push/public-key').then((r) => r.data.publicKey),
   subscribe: (subscription) => api.post('/push/subscribe', subscription).then((r) => r.data),
   unsubscribe: (endpoint) => api.delete('/push/subscribe', { data: { endpoint } }).then((r) => r.data),
+  registerDevice: (token) => api.post('/push/fcm-token', { token }).then((r) => r.data),
+  unregisterDevice: (token) => api.delete('/push/fcm-token', { data: { token } }).then((r) => r.data),
 };
 export const appConfigApi = { get: () => api.get('/app/config').then((r) => r.data) };
 export const contentApi = {

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "7572436958",
+    "project_id": "pulse-7fb13",
+    "storage_bucket": "pulse-7fb13.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:7572436958:android:4eb9da653fd6f6b8610f4f",
+        "android_client_info": {
+          "package_name": "com.pulse.chat"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCabhQn53WFpgHv1wN5XTxE5wmqSryxf4w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -5,3 +5,4 @@ dist/
 server/uploads/*
 !server/uploads/.gitkeep
 *.log
+apk-download/

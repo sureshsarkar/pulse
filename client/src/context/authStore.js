@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { authApi, getToken, setToken, userApi } from '../services/api';
+import { unregisterNativePush } from '../utils/nativePush';
 
 export const useAuthStore = create((set, get) => ({
   user: null,
@@ -28,6 +29,7 @@ export const useAuthStore = create((set, get) => ({
   register: async (body) => { const result = await authApi.register(body); if (!result.requiresVerification) get().applyAuth(result); return result; },
 
   logout: async () => {
+    await unregisterNativePush().catch(() => {});
     try { await authApi.logout(); } catch { /* token may already be invalid */ }
     setToken(null);
     set({ user: null, token: null });

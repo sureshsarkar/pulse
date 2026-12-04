@@ -56,6 +56,8 @@ router.get('/push/public-key', push.publicKey);
 router.post('/push/delivery-ack', push.deliveryAck);
 router.post('/push/subscribe', protect, push.subscribe);
 router.delete('/push/subscribe', protect, push.unsubscribe);
+router.post('/push/fcm-token', protect, push.registerFcm);
+router.delete('/push/fcm-token', protect, push.unregisterFcm);
 router.post('/auth/register', authLimiter, v.register, validate, auth.register);
 router.post('/auth/login', authLimiter, v.login, validate, auth.login);
 router.post('/auth/forgot-password', authLimiter, v.forgot, validate, auth.forgotPassword);
