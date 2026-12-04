@@ -86,6 +86,10 @@ runSuite('Push', async (t) => {
   const fcm = (n) => 'fcm-token-' + String(n).repeat(30);
   r = await j('/api/push/fcm-token', { method: 'POST', body: { token: fcm('a') } });
   t.check('registering an FCM token requires login', r.status === 401, r.status);
+  r = await j('/api/push/status');
+  t.check('push status requires login', r.status === 401, r.status);
+  r = await j('/api/push/status', { token: R.token });
+  t.check('push status reports Firebase is not configured here and no devices', r.status === 200 && r.data.fcmConfigured === false && r.data.devices === 0, JSON.stringify(r.data));
   r = await j('/api/push/fcm-token', { method: 'POST', token: R.token, body: { token: 'short' } });
   t.check('a malformed FCM token is rejected', r.status === 400, r.status);
   r = await j('/api/push/fcm-token', { method: 'POST', token: R.token, body: { token: fcm('a') } });

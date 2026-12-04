@@ -8,6 +8,12 @@ export const isNativeApp = () => Capacitor.isNativePlatform();
 const remember = (token) => { try { localStorage.setItem(KEY, token); } catch { /* storage may be unavailable */ } };
 const recall = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 
+export async function nativePermission() {
+  if (!isNativeApp()) return 'unsupported';
+  const { PushNotifications } = await import('@capacitor/push-notifications');
+  return (await PushNotifications.checkPermissions()).receive;
+}
+
 export async function registerNativePush() {
   if (!isNativeApp()) return false;
   const { PushNotifications } = await import('@capacitor/push-notifications');

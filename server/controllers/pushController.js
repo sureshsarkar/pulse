@@ -1,5 +1,6 @@
 const PushSubscription = require('../models/PushSubscription');
 const FcmToken = require('../models/FcmToken');
+const { enabled: fcmEnabled } = require('../services/fcm');
 const { ready } = require('../services/push');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
@@ -63,12 +64,17 @@ exports.registerFcm = asyncHandler(async (req, res) => {
   res.json({ enabled: true });
 });
 
+// Lets the Android app show whether notifications can actually reach this phone.
+exports.status = asyncHandler(async (req, res) => {
+  res.json({ fcmConfigured: fcmEnabled(), devices: await FcmToken.countDocuments({ user: req.user._id }) });
+});
+
 exports.unregisterFcm = asyncHandler(async (req, res) => {
   if (req.body?.token) await FcmToken.deleteOne({ user: req.user._id, token: String(req.body.token) });
   res.json({ enabled: false });
 });
 
-exports.unsubscribe =asyncHandler(async (req, res) => {
+exports.unsubscribe = asyncHandler(async (req, res) => {
   if (req.body?.endpoint) await PushSubscription.deleteOne({ user: req.user._id, endpoint: req.body.endpoint });
   res.json({ enabled: false });
 });

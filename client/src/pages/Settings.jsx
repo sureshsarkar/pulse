@@ -7,8 +7,47 @@ import { enablePush, disablePush } from '../utils/push';
 import { rnnoiseSupported } from '../webrtc/audioProcessing';
 import { listDevices, canPickSpeaker, mediaErrorMessage, audioConstraints } from '../webrtc/media';
 import { testConnection, interpret } from '../webrtc/connectionTest';
-import { callApi } from '../services/api';
+import { callApi, pushApi } from '../services/api';
+import { isNativeApp, nativePermission, registerNativePush } from '../utils/nativePush';
 import { RINGTONES, previewRingtone } from '../utils/sounds';
+
+// Android app only: the WebView has no web push, so notifications come from Firebase instead.
+function NativePushRow() {
+  const [info, setInfo] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const refresh = async () => {
+    const [permission, server] = await Promise.all([nativePermission().catch(() => 'unknown'), pushApi.status().catch(() => null)]);
+    setInfo({ permission, server });
+  };
+  useEffect(() => { void refresh(); }, []);
+  const enable = async () => {
+    setBusy(true);
+    try {
+      const ok = await registerNativePush();
+      if (!ok) toast.error('Notifications are blocked. Open Android Settings > Apps > Pulse > Notifications and allow them.');
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await refresh();
+    } catch (err) { toast.error(err.message || 'Could not enable notifications'); } finally { setBusy(false); }
+  };
+  const granted = info?.permission === 'granted';
+  const server = info?.server;
+  let status = 'Checking...';
+  if (info) {
+    if (!granted) status = 'Off: Android notification permission is not allowed.';
+    else if (!server) status = 'Cannot reach the server.';
+    else if (!server.fcmConfigured) status = 'Server is not set up for push yet (Firebase key missing on the server).';
+    else if (!server.devices) status = 'Permission is on but this phone is not registered yet. Tap Enable.';
+    else status = 'On: this phone will get message and call notifications.';
+  }
+  return (
+    <div className="rounded-xl bg-panel2 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div><span className="block font-medium">Phone notifications</span><span className="text-sm text-mute">{status}</span></div>
+        <button className="btn-primary shrink-0 !min-h-0 !py-2 text-sm" onClick={enable} disabled={busy}>{busy ? '...' : 'Enable'}</button>
+      </div>
+    </div>
+  );
+}
 
 function Toggle({ label, desc, checked, onChange, disabled }) {
   return (
@@ -136,14 +175,14 @@ export default function Settings() {
             {RINGTONES.map((ringtone) => <option key={ringtone.id} value={ringtone.id}>{ringtone.label}</option>)}
           </select>
         </div>
-        <Toggle label="Push notifications" desc="Receive chat and incoming-call notifications while Pulse is in the background."
+        {isNativeApp() ? <NativePushRow /> : <Toggle label="Push notifications" desc="Receive chat and incoming-call notifications while Pulse is in the background."
           checked={s.desktopNotifications && notifSupported && Notification.permission === 'granted'}
           disabled={!notifSupported || !('serviceWorker' in navigator) || !('PushManager' in window)}
           onChange={async (v) => {
             s.update({ desktopNotifications: v });
             try { if (v) await enablePush(); else await disablePush(); }
             catch (err) { s.update({ desktopNotifications: false }); toast.error(err.message || 'Could not enable push notifications'); }
-          }} />
+          }} />}
       </div>
     </div>
   );
