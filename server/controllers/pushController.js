@@ -1,6 +1,6 @@
 const PushSubscription = require('../models/PushSubscription');
 const FcmToken = require('../models/FcmToken');
-const { enabled: fcmEnabled } = require('../services/fcm');
+const { enabled: fcmEnabled, problemText: fcmProblem } = require('../services/fcm');
 const { ready } = require('../services/push');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
@@ -66,7 +66,7 @@ exports.registerFcm = asyncHandler(async (req, res) => {
 
 // Lets the Android app show whether notifications can actually reach this phone.
 exports.status = asyncHandler(async (req, res) => {
-  res.json({ fcmConfigured: fcmEnabled(), devices: await FcmToken.countDocuments({ user: req.user._id }) });
+  res.json({ fcmConfigured: fcmEnabled(), fcmProblem: fcmProblem(), devices: await FcmToken.countDocuments({ user: req.user._id }) });
 });
 
 exports.unregisterFcm = asyncHandler(async (req, res) => {

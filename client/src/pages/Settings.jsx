@@ -35,7 +35,7 @@ function NativePushRow() {
   if (info) {
     if (!granted) status = 'Off: Android notification permission is not allowed.';
     else if (!server) status = 'Cannot reach the server.';
-    else if (!server.fcmConfigured) status = 'Server is not set up for push yet (Firebase key missing on the server).';
+    else if (!server.fcmConfigured) status = `Server push is off: ${server.fcmProblem || 'Firebase key missing on the server'}.`;
     else if (!server.devices) status = 'Permission is on but this phone is not registered yet. Tap Enable.';
     else status = 'On: this phone will get message and call notifications.';
   }

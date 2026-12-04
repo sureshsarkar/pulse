@@ -4,6 +4,7 @@ const FcmToken = require('../models/FcmToken');
 
 let messaging = null;
 let attempted = false;
+let problem = 'FIREBASE_SERVICE_ACCOUNT_BASE64 is not set on the server';
 let override = null; // tests inject a fake sender
 
 function loadCredentials() {
@@ -22,16 +23,19 @@ function getMessaging() {
   try {
     const credentials = loadCredentials();
     if (!credentials) return null;
+    problem = '';
     const admin = require('firebase-admin');
     const app = admin.initializeApp({ credential: admin.credential.cert(credentials) }, 'pulse-fcm');
     messaging = app.messaging();
   } catch (err) {
+    problem = `the Firebase key is invalid (${err.message.slice(0, 80)})`;
     console.error('[fcm] disabled - invalid Firebase credentials:', err.message);
   }
   return messaging;
 }
 
 const enabled = () => Boolean(override || getMessaging());
+const problemText = () => (enabled() ? '' : problem);
 const setSenderForTests = (fn) => { override = fn; };
 
 const str = (v) => (v === undefined || v === null ? '' : String(v));
@@ -60,4 +64,4 @@ async function sendFcm(userId, payload) {
   }));
 }
 
-module.exports = { enabled, sendFcm, setSenderForTests };
+module.exports = { enabled, problemText, sendFcm, setSenderForTests };
