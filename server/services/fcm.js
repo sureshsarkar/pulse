@@ -24,9 +24,11 @@ function getMessaging() {
     const credentials = loadCredentials();
     if (!credentials) return null;
     problem = '';
-    const admin = require('firebase-admin');
-    const app = admin.initializeApp({ credential: admin.credential.cert(credentials) }, 'pulse-fcm');
-    messaging = app.messaging();
+    // modular API (firebase-admin v12+): the old admin.credential / admin.initializeApp namespace is gone
+    const { initializeApp, cert } = require('firebase-admin/app');
+    const { getMessaging: messagingFor } = require('firebase-admin/messaging');
+    const app = initializeApp({ credential: cert(credentials) }, 'pulse-fcm');
+    messaging = messagingFor(app);
   } catch (err) {
     problem = `the Firebase key is invalid (${err.message.slice(0, 80)})`;
     console.error('[fcm] disabled - invalid Firebase credentials:', err.message);
