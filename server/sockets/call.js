@@ -3,7 +3,7 @@ const User = require('../models/User');
 const CallHistory = require('../models/CallHistory');
 const Notification = require('../models/Notification');
 const { emitToUser, isOnline, onlineUsers } = require('./state');
-const { sendPush } = require('../services/push');
+const { sendPush, canReceivePush } = require('../services/push');
 const { getRuntimeConfig } = require('../services/runtimeConfig');
 
 const RING_TIMEOUT_MS = 45_000;
@@ -80,7 +80,8 @@ module.exports = function registerCall(io, socket) {
         await CallHistory.create({ ...base, status: 'busy', endedAt: new Date() });
         return reply({ ok: false, busy: true, error: `${callee.name} is on another call` });
       }
-      if (!isOnline(to)) {
+      // An app that is closed/asleep has no socket but can still be rung through a push notification.
+      if (!isOnline(to) && !(await canReceivePush(to))) {
         await CallHistory.create({ ...base, status: 'missed', endedAt: new Date() });
         const n = await Notification.create({ user: to, from: me, type: 'missed_call', callType: type, body: `Missed ${type} call` });
         void n;

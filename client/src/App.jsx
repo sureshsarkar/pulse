@@ -20,6 +20,7 @@ import { setUnauthorizedHandler } from './services/api';
 import { callApi } from './services/api';
 import { useCallStore } from './context/callStore';
 import { callManager } from './webrtc/CallManager';
+import { getSocket } from './socket/socket';
 import { useSettingsStore } from './context/settingsStore';
 import { useAppConfigStore } from './context/appConfigStore';
 import { enablePush } from './utils/push';
@@ -50,7 +51,14 @@ export default function App() {
     if (!callId || !useAuthStore.getState().token) return;
     callApi.incoming(callId).then((incoming) => {
       useCallStore.setState({ status: 'incoming', callId: incoming.callId, type: incoming.type, peer: incoming.from, isCaller: false });
-      if (url.searchParams.get('pushAction') === 'reject') setTimeout(() => callManager.reject(), 0);
+      if (url.searchParams.get('pushAction') === 'reject') {
+        // the socket is still connecting right after the app was opened from the notification
+        const rejectWhenConnected = (tries = 0) => {
+          if (getSocket()?.connected) callManager.reject();
+          else if (tries < 40) setTimeout(() => rejectWhenConnected(tries + 1), 200);
+        };
+        rejectWhenConnected();
+      }
       url.searchParams.delete('incomingCall');
       url.searchParams.delete('pushAction');
       window.history.replaceState({}, '', url);

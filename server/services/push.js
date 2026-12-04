@@ -1,7 +1,8 @@
 const webpush = require('web-push');
 const PushSubscription = require('../models/PushSubscription');
 const config = require('../config/env');
-const { sendFcm } = require('./fcm');
+const { sendFcm, enabled: fcmEnabled } = require('./fcm');
+const FcmToken = require('../models/FcmToken');
 const { getRuntimeConfig } = require('./runtimeConfig');
 
 let configured = false;
@@ -30,4 +31,12 @@ async function sendPush(userId, payload) {
   }));
 }
 
-module.exports = { ready, sendPush };
+// True when at least one of the user's devices can receive a push (so a call may ring even though they have no live socket).
+async function canReceivePush(userId) {
+  if (getRuntimeConfig().features.pushNotifications === false) return false;
+  if (fcmEnabled() && await FcmToken.exists({ user: userId })) return true;
+  if (ready() && await PushSubscription.exists({ user: userId })) return true;
+  return false;
+}
+
+module.exports = { ready, sendPush, canReceivePush };

@@ -114,5 +114,14 @@ runSuite('Push', async (t) => {
   t.check("another user cannot remove my device's token", (await db.collection('fcmtokens').countDocuments({ token: fcm('a') })) === 1);
   await j('/api/push/fcm-token', { method: 'DELETE', token: R.token, body: { token: fcm('a') } });
   t.check('the owner can unregister the device (logout)', (await db.collection('fcmtokens').countDocuments({ token: fcm('a') })) === 0);
+  // ---------- a closed app has no socket but can be rung through its push notification
+  await j('/api/push/fcm-token', { method: 'POST', token: R.token, body: { token: 'fcm-token-' + 'c'.repeat(30) } });
+  const ring = await ack(sS, 'incoming_call', { to: R.user._id, type: 'audio' });
+  t.check('calling a user with no socket but a push device rings instead of failing as offline', ring.ok === true && !ring.offline, JSON.stringify(ring).slice(0, 120));
+  if (ring.callId) await ack(sS, 'end_call', { callId: ring.callId });
+  await j('/api/push/subscribe', { method: 'DELETE', token: X.token, body: { endpoint: sub('x1').endpoint } });
+  await db.collection('fcmtokens').deleteMany({ user: new (require('mongoose').Types.ObjectId)(X.user._id) });
+  const offline = await ack(sS, 'incoming_call', { to: X.user._id, type: 'audio' });
+  t.check('calling an offline user with no push device still fails as offline', offline.ok === false && offline.offline === true, JSON.stringify(offline).slice(0, 120));
   await sleep(200);
 });
