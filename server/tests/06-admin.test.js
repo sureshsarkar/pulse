@@ -141,4 +141,15 @@ runSuite('Admin', async (t) => {
   t.check('a Super Admin password cannot be reset by an admin', r.status === 403, r.status);
   r = await j(`/api/admin/users/${RS.user._id}/reset-password`, { method: 'POST', token: AD.token, body: {} });
   t.check('email reset in dev still works and does not crash', r.status === 200, r.status);
+  // ---------- admin creates an account with a chosen password (no email needed)
+  r = await j('/api/admin/users', { method: 'POST', token: AD.token, body: { name: 'Created By Admin', email: 'made@example.com', username: 'made_user', password: '123' } });
+  t.check('a too-short password is rejected when creating a user', r.status === 400, r.status);
+  r = await j('/api/admin/users', { method: 'POST', token: AD.token, body: { name: 'Created By Admin', email: 'made@example.com', username: 'made_user', password: 'chosen-pass' } });
+  t.check('an admin can create a user with a password', r.status === 201 && /password you entered/.test(r.data.message || ''), JSON.stringify(r.data).slice(0, 120));
+  r = await j('/api/auth/login', { method: 'POST', body: { identifier: 'made_user', password: 'chosen-pass' } });
+  t.check('the new user can log in with that password straight away', r.status === 200 && !!r.data.token, r.status);
+  r = await j('/api/admin/users', { method: 'POST', token: AD.token, body: { name: 'Created By Admin', email: 'made@example.com', username: 'made_user2', password: 'chosen-pass' } });
+  t.check('a duplicate email is rejected', r.status === 409, r.status);
+  r = await j('/api/admin/users', { method: 'POST', token: AD.token, body: { name: 'Mail Only', email: 'mailonly@example.com', username: 'mail_only' } });
+  t.check('creating without a password still works in dev (setup link is emailed/logged)', r.status === 201, r.status);
 });

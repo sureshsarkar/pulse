@@ -106,18 +106,28 @@ exports.createUser = asyncHandler(async (req, res) => {
   const username = normalizeUsername(req.body.username);
   if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^[a-z0-9._]{3,30}$/.test(username)) throw new ApiError(400, 'Name, valid email and a 3–30 character username are required');
   if (req.body.phone && !normalizePhone(req.body.phone)) throw new ApiError(400, 'Enter a valid mobile number');
-  if (env.isProd && !env.smtp.host) throw new ApiError(503, 'Account setup email is not configured on the server');
+  // The admin may choose the password (no email needed); otherwise a one-time setup link is emailed.
+  const chosen = req.body.password === undefined || req.body.password === '' ? null : String(req.body.password);
+  if (chosen !== null && (chosen.length < 6 || chosen.length > 128)) throw new ApiError(400, 'Password must be 6 to 128 characters');
+  if (!chosen && env.isProd && !env.smtp.host) throw new ApiError(503, 'Account setup email is not configured on the server. Enter a password for the new user instead.');
   if (await User.exists({ $or: [{ email }, { username }] })) throw new ApiError(409, 'Email or username is already in use');
-  const password = crypto.randomBytes(32).toString('base64url');
-  const user = await User.create({ name, email, username, phone: req.body.phone ? normalizePhone(req.body.phone) : undefined, password, role: 'user' });
-  const setupToken = crypto.randomBytes(32).toString('hex');
-  user.resetPasswordToken = crypto.createHash('sha256').update(setupToken).digest('hex');
-  user.resetPasswordExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  await user.save({ validateBeforeSave: false });
-  const setupUrl = `${env.clientUrls[0]}/reset-password/${setupToken}`;
-  await sendMail({ to: user.email, subject: 'Set up your Pulse account', text: `An administrator created your account. Set your password within 24 hours:\n${setupUrl}`, html: `<p>An administrator created your account.</p><p><a href="${setupUrl}">Set your password</a> within 24 hours.</p>` });
-  await log(req, 'user.create', 'user', user._id, { email: user.email });
-  res.status(201).json({ user: user.toSelf() });
+  const user = await User.create({ name, email, username, phone: req.body.phone ? normalizePhone(req.body.phone) : undefined, password: chosen || crypto.randomBytes(32).toString('base64url'), role: 'user' });
+  if (!chosen) {
+    const setupToken = crypto.randomBytes(32).toString('hex');
+    user.resetPasswordToken = crypto.createHash('sha256').update(setupToken).digest('hex');
+    user.resetPasswordExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await user.save({ validateBeforeSave: false });
+    const setupUrl = `${env.clientUrls[0]}/reset-password/${setupToken}`;
+    try {
+      await sendMail({ to: user.email, subject: 'Set up your Pulse account', text: `An administrator created your account. Set your password within 24 hours:\n${setupUrl}`, html: `<p>An administrator created your account.</p><p><a href="${setupUrl}">Set your password</a> within 24 hours.</p>` });
+    } catch (err) {
+      console.error('[admin] setup email failed:', err.message);
+      await User.deleteOne({ _id: user._id }); // roll back so the admin can simply try again with a password
+      throw new ApiError(502, 'The setup email could not be sent. The account was not created; enter a password for the user instead.');
+    }
+  }
+  await log(req, 'user.create', 'user', user._id, { email: user.email, passwordSetByAdmin: Boolean(chosen) });
+  res.status(201).json({ user: user.toSelf(), message: chosen ? 'Account created with the password you entered.' : 'Account created; password setup email sent.' });
 });
 
 exports.updateUser = asyncHandler(async (req, res) => {

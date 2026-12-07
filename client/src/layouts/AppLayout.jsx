@@ -19,6 +19,7 @@ export default function AppLayout() {
   const { pathname } = location;
   const navigate = useNavigate();
   const atRoot = pathname === '/';
+  const inAdmin = pathname.startsWith('/admin'); // the admin panel gets the whole width (its tables are wide)
   const appName = useAppConfigStore((s) => s.config.appName);
   const maintenanceMode = useAppConfigStore((s) => s.config.maintenanceMode);
   const role = useAuthStore((s) => s.user?.role);
@@ -82,7 +83,7 @@ export default function AppLayout() {
     <div className="mx-auto flex h-dvh-safe max-w-[1700px] overflow-hidden bg-bg pl-safe pr-safe 2xl:border-x 2xl:border-line"
       onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       {maintenanceMode && role !== 'super_admin' && <div className="fixed inset-x-0 top-0 z-[70] bg-amber-400 px-3 py-2 text-center text-sm font-medium text-black">{appName} is in maintenance mode. Some features may be unavailable.</div>}
-      <div className={`${atRoot ? 'flex' : 'hidden'} h-full w-full shrink-0 border-r border-line md:flex md:w-[360px] lg:w-[400px]`}>
+      <div className={`${inAdmin ? 'hidden' : atRoot ? 'flex' : 'hidden'} h-full w-full shrink-0 border-r border-line ${inAdmin ? '' : 'md:flex'} md:w-[360px] lg:w-[400px]`}>
         <Sidebar />
       </div>
       <main key={pathname} className={`${atRoot ? 'hidden' : 'slide-in flex'} h-full min-w-0 flex-1 flex-col bg-bg md:flex md:animate-none`}>
