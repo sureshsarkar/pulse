@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   MessageSquare, Users, Radio, Phone, Bell, Search, LogOut, Settings, X, Video, PhoneIncoming, PhoneOutgoing,
-  PhoneMissed, UserPlus, UserMinus, Check, CheckCheck, User, MessageSquarePlus, Download, Pencil, ChevronRight, Share, KeyRound, Shield, UsersRound,
+  PhoneMissed, UserPlus, UserMinus, Check, CheckCheck, User, MessageSquarePlus, Download, Smartphone, Pencil, ChevronRight, Share, KeyRound, Shield, UsersRound,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { isNativeApp, ANDROID_APK_URL } from '../utils/nativePush';
 import Avatar from './Avatar';
 import BottomSheet from './BottomSheet';
 import { useAuthStore } from '../context/authStore';
@@ -234,6 +236,8 @@ function MeTab() {
   const features = useAppConfigStore((s) => s.config.features);
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone;
   const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  // Android phones get the real Android app (APK) instead of the PWA install; inside that app neither is shown
+  const androidBrowser = /Android/i.test(navigator.userAgent) && !isNativeApp();
   const [iosHelp, setIosHelp] = useState(false);
 
   const install = async () => {
@@ -259,7 +263,13 @@ function MeTab() {
         <Item icon={KeyRound} label="Change password" onClick={() => navigate('/profile#change-password')} />
         <Item icon={Settings} label="Calls, audio & notifications" onClick={() => navigate('/settings')} />
         {['super_admin', 'admin', 'moderator', 'support', 'custom'].includes(me?.role) && <Item icon={Shield} label="Admin panel" onClick={() => navigate('/admin')} />}
-        {features.pwaInstall !== false && !standalone && !installed && (installEvent || ios) && <Item icon={Download} label="Install Pulse as an app" onClick={install} />}
+        {features.pwaInstall !== false && !standalone && !installed && androidBrowser && (
+          <a href={ANDROID_APK_URL} download="Pulse.apk" onClick={() => toast('Open the downloaded Pulse.apk and allow "Install unknown apps" if Android asks.', { duration: 6000 })}
+            className="press flex w-full items-center gap-4 border-b border-line px-5 py-4 text-left text-[16px]">
+            <Smartphone size={22} className="text-mute" /><span className="flex-1">Install Pulse Android app</span><ChevronRight size={18} className="text-mute" />
+          </a>
+        )}
+        {features.pwaInstall !== false && !standalone && !installed && !androidBrowser && !isNativeApp() && (installEvent || ios) && <Item icon={Download} label="Install Pulse as an app" onClick={install} />}
         <Item icon={LogOut} label="Log out" danger onClick={logout} />
       </div>
       <p className="px-5 py-6 text-center text-xs text-mute">Pulse · private chats, groups, audio &amp; video calls</p>

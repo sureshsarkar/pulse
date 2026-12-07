@@ -16,6 +16,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('.apk')) return; // app download: never cache it or treat it as the page shell
 
   // page navigations: network first, fall back to the cached shell
   if (req.mode === 'navigate') {

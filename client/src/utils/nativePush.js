@@ -3,6 +3,8 @@ import { Capacitor } from '@capacitor/core';
 import { pushApi } from '../services/api';
 
 const KEY = 'pulse_fcm_token';
+// The signed Android app, served from this site (also at github.com/sureshsarkar/pulse/raw/main/client/public/Pulse.apk)
+export const ANDROID_APK_URL = '/Pulse.apk';
 export const isNativeApp = () => Capacitor.isNativePlatform();
 
 const remember = (token) => { try { localStorage.setItem(KEY, token); } catch { /* storage may be unavailable */ } };

@@ -60,6 +60,12 @@ Password reset: with no SMTP configured the reset link is printed in the server 
 
 ### Mobile app experience (PWA)
 Pulse is built phone-first. On a phone it behaves like a native app: bottom tab bar (Chats · Calls · Contacts · Alerts · Me), large titles, an "online now" story strip, a new-chat button, slide-in screens, swipe-from-the-left-edge to go back, long-press a message for a bottom sheet (copy / delete), a WhatsApp-style docked emoji panel, full-screen incoming-call screen with vibration, draggable self-view during video calls, screen wake-lock during calls, haptic feedback, safe-area (notch) support and keyboard-aware layout.
+### Android app (APK)
+
+Download the signed Android app any time: **https://github.com/sureshsarkar/pulse/raw/main/client/public/Pulse.apk** (also served by the site at `/Pulse.apk`).
+On Android phones the *Me* tab shows **Install Pulse Android app** instead of the PWA install. Open the downloaded file and allow *Install unknown apps* if Android asks.
+The app is a Capacitor shell around the live site (`client/android`), with Firebase push for messages and calls. To publish a new build: run the **Build Pulse Android APK** workflow, download `Pulse-Android-APK`, and replace `client/public/Pulse.apk`.
+
 **Install it:** Android/Chrome → *Me* tab → *Install Pulse as an app* (or the browser menu → *Install app*); iPhone → Safari *Share* → *Add to Home Screen*. It then opens full-screen with its own icon. (The service worker is only active in production builds, i.e. on your deployed HTTPS site.) To try it on a real phone during development, expose the dev server over HTTPS (e.g. a Cloudflare/ngrok tunnel) because camera and microphone need a secure context.
 
 ## 2. How the call works
