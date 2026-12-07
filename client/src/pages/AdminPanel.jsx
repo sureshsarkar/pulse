@@ -108,6 +108,16 @@ function UsersView() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (isSuperAdmin) adminApi.roles().then(setRoles).catch(() => {}); }, [isSuperAdmin]);
   const act = async (fn, message) => { try { await fn(); toast.success(message); load(); } catch (e) { toast.error(e.response?.data?.message || 'Action failed'); } };
+  const resetPassword = async (u) => {
+    const value = window.prompt(`Type a NEW PASSWORD for ${u.name} (6+ characters) and press OK.
+
+Leave it empty to email them a reset link instead.`, '');
+    if (value === null) return;
+    const next = value.trim();
+    if (next && next.length < 6) return toast.error('Password must be at least 6 characters');
+    try { const r = await adminApi.resetPassword(u._id, next || undefined); toast.success(r.message || 'Done', { duration: 6000 }); load(); }
+    catch (e) { toast.error(e.response?.data?.message || 'Could not reset the password'); }
+  };
   const changeStatus = (u) => {
     if (u.accountStatus !== 'active') return act(() => adminApi.status(u._id, { status: 'active' }), 'Account activated');
     const value = window.prompt('Suspend for how many hours? Enter a positive number, or leave blank for an indefinite suspension.', '24');
@@ -133,7 +143,7 @@ function UsersView() {
       <td className="px-4 py-3 text-xs text-mute">{u.isOnline ? 'Online' : u.lastSeen ? new Date(u.lastSeen).toLocaleString() : '—'}</td>
       <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{u.role !== 'super_admin' ? <>
         {canSuspendUsers && <><Button onClick={() => changeStatus(u)}>{u.accountStatus === 'active' ? 'Suspend' : 'Activate'}</Button>{u.accountStatus !== 'blocked' && <Button onClick={() => { if (window.confirm(`Permanently block ${u.name}?`)) act(() => adminApi.status(u._id, { status: 'blocked' }), 'Account blocked'); }}>Block</Button>}</>}
-        {canResetPasswords && <><Button onClick={() => act(() => adminApi.resetPassword(u._id), 'Reset link sent')}>Reset password</Button><Button onClick={() => { if (window.confirm(`Sign ${u.name} out of every device?`)) act(() => adminApi.revokeSessions(u._id), 'All active sessions revoked'); }}>Sign out devices</Button></>}
+        {canResetPasswords && <><Button onClick={() => resetPassword(u)}>Reset password</Button><Button onClick={() => { if (window.confirm(`Sign ${u.name} out of every device?`)) act(() => adminApi.revokeSessions(u._id), 'All active sessions revoked'); }}>Sign out devices</Button></>}
         {canEditUsers && <><Button onClick={() => setEditingUser(u)}><Pencil size={14} />Edit</Button><Button onClick={() => act(() => adminApi.updateUser(u._id, { isVerified: !u.isVerified }), u.isVerified ? 'Verification removed' : 'Account verified')}><BadgeCheck size={14} />{u.isVerified ? 'Unverify' : 'Verify'}</Button></>}
         <Button onClick={async () => { try { setActivityUser(await adminApi.userActivity(u._id)); } catch (e) { toast.error(e.response?.data?.message || 'Could not load account activity'); } }}><History size={14} />Activity</Button>
         {isSuperAdmin && <Button variant="danger" onClick={() => { if (window.confirm(`Permanently delete ${u.name} and associated account data?`)) act(() => adminApi.deleteUser(u._id), 'User deleted'); }}><Trash2 size={14} /></Button>}

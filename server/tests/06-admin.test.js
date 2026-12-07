@@ -123,4 +123,22 @@ runSuite('Admin', async (t) => {
   t.check('Super Admin can manage roles', r.status === 200);
   r = await j(`/api/admin/users/${SA.user._id}/role`, { method: 'PUT', token: SA.token, body: { role: 'user' } });
   t.check('the Super Admin cannot demote themselves', r.status === 403, r.status);
+  // ---------- admin sets a new password directly (works without SMTP)
+  const RS = await register(j, 'Resetty');
+  r = await j(`/api/admin/users/${RS.user._id}/reset-password`, { method: 'POST', token: AD.token, body: { newPassword: '123' } });
+  t.check('a too-short admin-set password is rejected', r.status === 400, r.status);
+  r = await j(`/api/admin/users/${RS.user._id}/reset-password`, { method: 'POST', token: U.token, body: { newPassword: 'abcdef' } });
+  t.check('a normal user cannot reset anyone', r.status === 403, r.status);
+  r = await j(`/api/admin/users/${RS.user._id}/reset-password`, { method: 'POST', token: AD.token, body: { newPassword: 'fresh-pass-1' } });
+  t.check('an admin can set a new password for a user', r.status === 200 && /Password changed/.test(r.data.message), JSON.stringify(r.data));
+  r = await j('/api/auth/me', { token: RS.token });
+  t.check('the user is signed out of old sessions', r.status === 401, r.status);
+  r = await j('/api/auth/login', { method: 'POST', body: { identifier: 'u_resetty', password: '123456' } });
+  t.check('the old password no longer works', r.status === 401, r.status);
+  r = await j('/api/auth/login', { method: 'POST', body: { identifier: 'u_resetty', password: 'fresh-pass-1' } });
+  t.check('the new password works', r.status === 200 && !!r.data.token, r.status);
+  r = await j(`/api/admin/users/${SA.user._id}/reset-password`, { method: 'POST', token: AD.token, body: { newPassword: 'hacked-pass' } });
+  t.check('a Super Admin password cannot be reset by an admin', r.status === 403, r.status);
+  r = await j(`/api/admin/users/${RS.user._id}/reset-password`, { method: 'POST', token: AD.token, body: {} });
+  t.check('email reset in dev still works and does not crash', r.status === 200, r.status);
 });

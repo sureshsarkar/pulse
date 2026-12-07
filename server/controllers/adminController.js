@@ -204,15 +204,41 @@ exports.resetUserPassword = asyncHandler(async (req, res) => {
   const user = await User.findById(req.params.id).select('+resetPasswordToken +resetPasswordExpires +tokenVersion');
   if (!user) throw new ApiError(404, 'User not found');
   if (user.role === 'super_admin') throw new ApiError(403, 'Use the account owner password recovery for Super Admin');
-  if (env.isProd && !env.smtp.host) throw new ApiError(503, 'Password reset email is not configured on the server');
+
+  // Option A: the admin chooses the new password directly (works without any email setup)
+  if (req.body?.newPassword !== undefined) {
+    const next = String(req.body.newPassword);
+    if (next.length < 6 || next.length > 128) throw new ApiError(400, 'Password must be 6 to 128 characters');
+    user.password = next; // hashed by the model's pre-save hook
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpires = undefined;
+    user.tokenVersion = (user.tokenVersion || 0) + 1; // signs the user out everywhere
+    await user.save();
+    cutOffActiveSessions(req, user._id);
+    await log(req, 'user.password_set_by_admin', 'user', user._id);
+    return res.json({ message: `Password changed for ${user.name}. Share it with them privately; they were signed out of all devices.` });
+  }
+
+  // Option B: email a one-time link
+  if (env.isProd && !env.smtp.host) throw new ApiError(503, 'Password reset email is not configured on the server. Set a new password for the user instead.');
   const token = crypto.randomBytes(32).toString('hex');
   user.resetPasswordToken = crypto.createHash('sha256').update(token).digest('hex');
   user.resetPasswordExpires = new Date(Date.now() + 30 * 60 * 1000);
+  await user.save({ validateBeforeSave: false });
+  const url = `${env.clientUrls[0]}/reset-password/${token}`;
+  try {
+    await sendMail({ to: user.email, subject: 'Reset your Pulse password', text: `An administrator initiated a password reset. Use this one-time link within 30 minutes:\n${url}`, html: `<p>An administrator initiated a password reset.</p><p><a href="${url}">Reset your password</a> (valid for 30 minutes).</p>` });
+  } catch (err) {
+    console.error('[admin] reset email failed:', err.message);
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpires = undefined;
+    await user.save({ validateBeforeSave: false });
+    throw new ApiError(502, 'The reset email could not be sent (the mail server rejected or did not answer). Set a new password for the user instead.');
+  }
+  // only sign the user out once the link has really been sent
   user.tokenVersion = (user.tokenVersion || 0) + 1;
   await user.save({ validateBeforeSave: false });
   cutOffActiveSessions(req, user._id);
-  const url = `${env.clientUrls[0]}/reset-password/${token}`;
-  await sendMail({ to: user.email, subject: 'Reset your Pulse password', text: `An administrator initiated a password reset. Use this one-time link within 30 minutes:\n${url}`, html: `<p>An administrator initiated a password reset.</p><p><a href="${url}">Reset your password</a> (valid for 30 minutes).</p>` });
   await log(req, 'user.password_reset_requested', 'user', user._id);
   res.json({ message: 'A one-time password reset link was sent to the user email.' });
 });

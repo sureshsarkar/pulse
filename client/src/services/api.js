@@ -116,7 +116,7 @@ export const adminApi = {
   updateUser: (id, body) => api.put(`/admin/users/${id}`, body).then((r) => r.data),
   status: (id, body) => api.put(`/admin/users/${id}/status`, body).then((r) => r.data),
   role: (id, body) => api.put(`/admin/users/${id}/role`, body).then((r) => r.data),
-  resetPassword: (id) => api.post(`/admin/users/${id}/reset-password`).then((r) => r.data),
+  resetPassword: (id, newPassword) => api.post(`/admin/users/${id}/reset-password`, newPassword === undefined ? {} : { newPassword }).then((r) => r.data),
   revokeSessions: (id) => api.post(`/admin/users/${id}/revoke-sessions`).then((r) => r.data),
   deleteUser: (id) => api.delete(`/admin/users/${id}`).then((r) => r.data),
   config: () => api.get('/admin/config').then((r) => r.data.config),
